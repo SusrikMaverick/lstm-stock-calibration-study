@@ -15,7 +15,8 @@ from sklearn.preprocessing import MinMaxScaler
 TICKER, START, END = "SPY", "2013-01-01", "2023-01-01"
 WINDOW = 100
 TRAIN = ("2013-01-01", "2015-12-31")
-CALIB = ("2016-01-01", "2016-12-31")          # early stopping + temperature scaling
+VALID = ("2016-01-01", "2016-06-30")          # validation / early stopping
+CALIB = ("2016-07-01", "2016-12-31")          # temperature scaling
 REGIMES = {                                    # same boundaries as the proposal
     "2017 Quiet Bull (reference)": ("2017-01-01", "2017-12-31"),
     "2018 Choppy / Near Flat": ("2018-01-01", "2018-12-31"),
@@ -108,15 +109,16 @@ def build_model(seed, arch="small"):
 
 def train_one(X, y, dates, seed, epochs, arch="small"):
     import tensorflow as tf
-    tr, ca = split_mask(dates, TRAIN), split_mask(dates, CALIB)
+    # Model training function uses validation period
+    tr, va = split_mask(dates, TRAIN), split_mask(dates, VALID)
     m = build_model(seed, arch)
     if arch == "orig":
         # original notebook: 50 epochs, default shuffling, no early stopping, last weights kept
-        m.fit(X[tr], y[tr], validation_data=(X[ca], y[ca]), epochs=50, verbose=0)
+        m.fit(X[tr], y[tr], validation_data=(X[va], y[va]), epochs=50, verbose=0)
         return m
     es = tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=8,
                                           restore_best_weights=True)
-    m.fit(X[tr], y[tr], validation_data=(X[ca], y[ca]), epochs=epochs,
+    m.fit(X[tr], y[tr], validation_data=(X[va], y[va]), epochs=epochs,
           batch_size=32, callbacks=[es], verbose=0, shuffle=False)
     return m
 
