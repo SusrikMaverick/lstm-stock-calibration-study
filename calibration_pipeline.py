@@ -1,34 +1,3 @@
-"""
-LSTM confidence-under-regime-shift study (Group 6) -- improved pipeline.
-
-What this fixes / adds relative to LSTM_model.ipynb
----------------------------------------------------
-1. ROOT-CAUSE ABLATION. The original model fed raw SPY *price levels* through a
-   MinMaxScaler fit on 2013-2015 ($145-$213). Every later period (even 2017)
-   lands outside [0,1], which saturates the sigmoid. Here we run two arms with
-   the SAME architecture, seeds and splits; only the input representation differs:
-       level   : raw close -> MinMax fit on train only   (the original pipeline)
-       returns : daily log return -> standardized with train mean/std (stationary)
-2. Chronological train / calibration / evaluation separation (proposal feedback):
-       train 2013-2015 | calibration+early-stopping 2016 | evaluation 2017+ regimes
-   Temperature scaling (Guo et al. 2017) is fit on 2016 ONLY, then frozen.
-3. Regime characterization: volatility, return, daily range, drawdown, up-day
-   fraction, Levene test of return variance vs the 2017 reference.
-4. Accuracy vs calibration separated: up-day base rate, always-up and
-   train-majority baselines, mean confidence minus accuracy (overconfidence),
-   Brier score, ECE before/after temperature scaling.
-5. Uncertainty: moving-block bootstrap CIs (handles autocorrelation, short windows)
-   averaged over several training seeds.
-6. Level-scaler diagnostic: share of input values outside the train fit range.
-7. Reliability diagrams + CSV export of every number the slides need.
-
-Run
----
-    pip install pandas numpy matplotlib yfinance tensorflow scikit-learn scipy
-    python calibration_pipeline.py                      # downloads SPY via yfinance
-    python calibration_pipeline.py --csv spy.csv        # offline: Date,High,Low,Close
-Outputs go to ./outputs (results CSVs, regime stats, figures).
-"""
 import argparse
 import os
 import random
@@ -77,6 +46,7 @@ def load_prices(csv=None):
 def make_windows(df, arm):
     """Return X (n, WINDOW, 1), y (n,), target dates. Scaling parameters are fit
     on TRAIN targets only; everything later is transform-only."""
+    arm = arm.split("_")[0]                         # "level_orig" -> "level" (arch handled elsewhere)
     close = df.Close.to_numpy(np.float64)
     dates = df.Date.to_numpy()
     logret = np.r_[np.nan, np.diff(np.log(close))]
@@ -109,24 +79,41 @@ def split_mask(dates, rng):
 
 
 # ----------------------------------------------------------------------------- model
-def build_model(seed):
+def build_model(seed, arch="small"):
     import tensorflow as tf
+    L = tf.keras.layers
     tf.keras.utils.set_random_seed(seed)
+    if arch == "orig":
+        # Mirrors LSTM_model.ipynb exactly: 4 stacked relu LSTMs, escalating dropout
+        m = tf.keras.Sequential([
+            L.Input((WINDOW, 1)),
+            L.LSTM(50, activation="relu", return_sequences=True), L.Dropout(0.2),
+            L.LSTM(60, activation="relu", return_sequences=True), L.Dropout(0.3),
+            L.LSTM(80, activation="relu", return_sequences=True), L.Dropout(0.4),
+            L.LSTM(120, activation="relu"), L.Dropout(0.5),
+            L.Dense(1, activation="sigmoid"),
+        ])
+        m.compile(optimizer="adam", loss="binary_crossentropy", metrics=["accuracy"])
+        return m
     m = tf.keras.Sequential([
-        tf.keras.layers.Input((WINDOW, 1)),
-        tf.keras.layers.LSTM(32),
-        tf.keras.layers.Dropout(0.3),
-        tf.keras.layers.Dense(1, activation="sigmoid"),
+        L.Input((WINDOW, 1)),
+        L.LSTM(32),
+        L.Dropout(0.3),
+        L.Dense(1, activation="sigmoid"),
     ])
     m.compile(optimizer=tf.keras.optimizers.Adam(1e-3), loss="binary_crossentropy",
               metrics=["accuracy"])
     return m
 
 
-def train_one(X, y, dates, seed, epochs):
+def train_one(X, y, dates, seed, epochs, arch="small"):
     import tensorflow as tf
     tr, ca = split_mask(dates, TRAIN), split_mask(dates, CALIB)
-    m = build_model(seed)
+    m = build_model(seed, arch)
+    if arch == "orig":
+        # original notebook: 50 epochs, default shuffling, no early stopping, last weights kept
+        m.fit(X[tr], y[tr], validation_data=(X[ca], y[ca]), epochs=50, verbose=0)
+        return m
     es = tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=8,
                                           restore_best_weights=True)
     m.fit(X[tr], y[tr], validation_data=(X[ca], y[ca]), epochs=epochs,
@@ -232,7 +219,8 @@ def ma_baseline(df):
 def run_arm(df, arm, seeds, epochs, ma_sig, outdir):
     X, y, dates, info = make_windows(df, arm)
     train_up = y[split_mask(dates, TRAIN)].mean()
-    models = [train_one(X, y, dates, s, epochs) for s in seeds]
+    arch = "orig" if arm.endswith("_orig") else "small"
+    models = [train_one(X, y, dates, s, epochs, arch) for s in seeds]
     P = [m.predict(X, verbose=0).ravel() for m in models]
     ca = split_mask(dates, CALIB)
     Ts = [fit_temperature(p[ca], y[ca]) for p in P]
@@ -261,7 +249,7 @@ def run_arm(df, arm, seeds, epochs, ma_sig, outdir):
         row["ece_tempscaled"] = float(np.mean([d["ece"] for d in per_T]))
         row["acc_ci_lo"], row["acc_ci_hi"] = ci["acc"]
         row["ece_ci_lo"], row["ece_ci_hi"] = ci["ece"]
-        if arm == "level":
+        if arm.startswith("level"):
             vals = X[m][..., 0]
             row["input_outside_fit_range"] = float(((vals < 0) | (vals > 1)).mean())
         rows.append(row)
@@ -337,7 +325,7 @@ def main():
     print(out[[c for c in cols if c in out]].round(3).to_string(index=False))
     if "input_outside_fit_range" in out:
         print("\n=== Level arm: share of input values outside the train-fit [0,1] range ===")
-        print(out[out.arm == "level"][["Regime", "input_outside_fit_range"]].round(3).to_string(index=False))
+        print(out[out.arm.str.startswith("level")][["arm", "Regime", "input_outside_fit_range"]].round(3).to_string(index=False))
 
     reliability_figure(rel_by_arm, f"{a.out}/reliability_diagrams.png")
     print(f"\nSaved CSVs + reliability_diagrams.png to {os.path.abspath(a.out)}")
