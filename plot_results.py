@@ -276,6 +276,35 @@ def pred_up_share(up, out):
     _save(fig, out, "pred_up_share.png")
 
 
+def results_chart(out):
+    regimes = ["2017", "2018", "2019", "Crash", "Recovery", "2022"]
+    up_share = [0.562, 0.526, 0.591, 0.292, 0.667, 0.430]
+
+    data = {
+        "Original + Raw Price": ([0.59, 0.81, 0.84, 0.84, 0.84, 1.00],
+                                 [0.479, 0.506, 0.495, 0.556, 0.468, 0.506]),
+        "Original + Returns":   ([0.53, 0.58, 0.63, 0.63, 0.99, 0.79],
+                                 [0.450, 0.482, 0.500, 0.500, 0.637, 0.462]),
+    }
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)
+    for ax, (title, (conf, acc)) in zip(axes, data.items()):
+        ax.plot(regimes, conf, color="#8C1D40", lw=3, marker="o", label="Confidence")
+        ax.plot(regimes, acc, color="gray", lw=2, marker="o", label="Accuracy")
+        ax.axhline(0.5, color="k", ls="--", lw=1)
+        ax.set_title(title, fontsize=16, weight="bold")
+        ax.set_ylim(0.2, 1.05)
+        ax.tick_params(labelsize=12)
+        ax.spines[["top", "right"]].set_visible(False)
+
+    axes[0].set_ylabel("Mean confidence / accuracy", fontsize=12)
+    axes[0].legend(fontsize=11, frameon=False, loc="upper left")
+
+    plt.tight_layout()
+    plt.savefig(os.path.join(out, "results_chart.png"), dpi=300)
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="figures")
@@ -296,6 +325,7 @@ def main():
     high_confidence_share(a.out)
     ece_temperature_scaling(a.out)
     pred_up_share(up, a.out)
+    results_chart(a.out)
     print(f"Saved figures to {os.path.abspath(a.out)}")
 
 

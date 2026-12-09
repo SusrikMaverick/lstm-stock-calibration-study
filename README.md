@@ -60,6 +60,39 @@ Keras 3.15, NumPy 2.5, pandas 3.0, scikit-learn 1.9, SciPy 1.18. Exact numbers c
 across TensorFlow versions and hardware. In our CPU-only sandbox the first command took about 5 minutes and the second
 about 10 minutes; laptops vary.
 
+## Plot the results
+
+`plot_results.py` draws summary graphs of the results below. It trains nothing and does not need
+TensorFlow, only matplotlib (3.7 or newer), pandas and NumPy.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install "matplotlib>=3.7" pandas
+
+python plot_results.py
+```
+
+Run it from the repository root. It reads `spy.csv` and `outputs/regime_stats.csv` and writes
+eight PNGs to `figures/`:
+
+| File | What it shows |
+|---|---|
+| `regime_timeline.png` | SPY close 2013-2022 with the train, validation and calibration periods, the six evaluation regimes, and the MinMax scaler's fit range. |
+| `regime_characteristics.png` | Annualized volatility, total return, max drawdown and up-day share per regime. |
+| `accuracy_vs_base_rate.png` | Accuracy of each arm per regime against the always-up and always-down baselines. |
+| `confidence_vs_accuracy.png` | Mean confidence against accuracy per regime, one panel per arm. |
+| `high_confidence_share.png` | Share of days with confidence >= 0.80 per regime. |
+| `ece_temperature_scaling.png` | ECE before and after temperature scaling, one panel per arm. |
+| `pred_up_share.png` | Share of days predicted "up" per arm against the actual up-day share. |
+| `results_chart.png` | Mean confidence and accuracy for the two original-architecture arms, with a 50% line. |
+
+Options: `--out DIR` changes the output folder, `--prices CSV` and `--stats CSV` point to different
+input files.
+
+The per-arm model metrics are not read from a results file. They are copied into the script from
+the tables under [Results](#results), so update them there if you rerun the experiments.
+
 ## Design
 
 **Chronological split.** Train 2013-2015. Calibration and early stopping 2016. Evaluation on six
