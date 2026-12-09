@@ -73,8 +73,7 @@ pip install "matplotlib>=3.7" pandas
 python plot_results.py
 ```
 
-Run it from the repository root. It reads `spy.csv` and `outputs/regime_stats.csv` and writes
-eight PNGs to `figures/`:
+Run it from the repository root. It writes eight PNGs to `figures/`:
 
 | File | What it shows |
 |---|---|
@@ -87,11 +86,6 @@ eight PNGs to `figures/`:
 | `pred_up_share.png` | Share of days predicted "up" per arm against the actual up-day share. |
 | `results_chart.png` | Mean confidence and accuracy for the two original-architecture arms, with a 50% line. |
 
-Options: `--out DIR` changes the output folder, `--prices CSV` and `--stats CSV` point to different
-input files.
-
-The per-arm model metrics are not read from a results file. They are copied into the script from
-the tables under [Results](#results), so update them there if you rerun the experiments.
 
 ## Design
 
@@ -196,5 +190,5 @@ Columns: `acc` accuracy, `up share` fraction of up days (= always-up accuracy), 
 ## Credits and AI assistance
 
 Base model and code: [034adarsh/Stock-Price-Prediction-Using-LSTM](https://github.com/034adarsh/Stock-Price-Prediction-Using-LSTM) (MIT).
-`calibration_pipeline.py` was written with assistance from Claude (Anthropic) as a coding assistant;
+`calibration_pipeline.py` and `plot_results.py` were written with assistance from Claude (Anthropic) as a coding assistant;
 the group ran, checked and is responsible for the results.
